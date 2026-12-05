@@ -10,7 +10,7 @@ Game đặt bom kiểu cổ điển, nhìn từ trên xuống, nhân vật là *
 
 ## Luật
 - Bom nổ sau khoảng 2,6 giây, lửa lan theo hình chữ thập.
-- Phá hộp quà để tìm đồ: **quả bom** (thêm 1 bom), **ngọn lửa** (nổ xa hơn), **tia sét** (chạy nhanh hơn).
+- Phá hộp quà để tìm đồ: **quả bom nước** (thêm 1 bom), **bình nước phép** (nổ xa hơn), **giày trượt** (chạy nhanh hơn), **khiên bảo vệ** (đỡ được một lần dính lửa), **giày đá bom** (đi đụng vào bom để đá nó trượt đi), và **túi kho báu** (thêm cả 1 bom lẫn tầm nổ).
 - Dính lửa sẽ bị **nhốt trong bong bóng** 5 giây: đồng đội chạm vào để cứu, đối thủ chạm vào là vỡ bong bóng (thua).
 - **40 giây cuối: mưa bom** rơi từ trên trời, càng về cuối càng dày.
 - Mỗi ván tối đa 3 phút. Đội còn lại cuối cùng thắng.

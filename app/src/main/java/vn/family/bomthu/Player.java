@@ -20,6 +20,8 @@ final class Player {
     float prog;
     int moveDir = Controls.NONE;
     int want = Controls.NONE;
+    /** Hướng dự phòng khi hướng want bị chặn (người chơi giữ hai hướng vuông góc cùng lúc). */
+    int alt = Controls.NONE;
     int facing = Controls.DOWN;
 
     float speed = BASE_SPEED;
@@ -27,6 +29,13 @@ final class Player {
 
     int state = ALIVE;
     float trap, invuln, walk, goneT;
+
+    /** Khiên bảo vệ: đỡ được một lần dính lửa. */
+    boolean shield;
+    /** Giày đá bom. */
+    boolean canKick;
+    /** Hiệu ứng khiên vỡ (giây còn lại). */
+    float shieldPop;
 
     // Dành cho máy
     float bombCd, idle, react;
@@ -57,6 +66,7 @@ final class Player {
 
     void update(Game g, float dt) {
         if (invuln > 0) invuln -= dt;
+        if (shieldPop > 0) shieldPop -= dt;
         if (state == TRAPPED) {
             trap -= dt;
             walk += dt * 4f;
@@ -66,7 +76,6 @@ final class Player {
             goneT += dt;
             return;
         }
-        if (want != Controls.NONE) facing = want;
 
         if (moving) {
             // Quay đầu giữa chừng
@@ -90,11 +99,25 @@ final class Player {
                 cy = ny;
                 moving = false;
                 prog = 0f;
-                if (want != Controls.NONE && tryStart(g, want)) prog = Math.min(left, 0.9f);
+                // Máy quyết định ngay khi vừa tới ô, để không bị khựng một khung hình
+                if (isBot()) Bot.think(g, this, 0f);
+                if (step(g)) prog = Math.min(left, 0.9f);
             }
-        } else if (want != Controls.NONE) {
-            tryStart(g, want);
+        } else {
+            step(g);
         }
+
+        if (moving) facing = moveDir;
+        else if (want != Controls.NONE) facing = want;
+    }
+
+    /** Bắt đầu bước mới từ ô đang đứng: theo want, đá bom nếu được, không thì thử hướng dự phòng. */
+    private boolean step(Game g) {
+        if (want == Controls.NONE) return false;
+        if (tryStart(g, want)) return true;
+        if (g.tryKick(this, want)) return false;
+        // Chỉ rẽ theo hướng vuông góc: đi ngược lại sẽ làm nhân vật chạy qua chạy lại
+        return Controls.perpendicular(alt, want) && tryStart(g, alt);
     }
 
     private boolean tryStart(Game g, int d) {

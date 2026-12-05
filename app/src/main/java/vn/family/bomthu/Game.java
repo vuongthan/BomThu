@@ -1,6 +1,7 @@
 package vn.family.bomthu;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Random;
 
@@ -9,6 +10,8 @@ final class Game {
     static final int COLS = 15, ROWS = 13;
     static final int EMPTY = 0, WALL = 1, BOX = 2;
     static final int IT_NONE = 0, IT_BOMB = 1, IT_FIRE = 2, IT_SPEED = 3;
+    /** Khiên bảo vệ, giày đá bom, túi kho báu (thêm bom và thêm tầm nổ). */
+    static final int IT_SHIELD = 4, IT_KICK = 5, IT_MEGA = 6;
 
     static final int S_MENU = 0, S_JOIN = 1, S_PLAY = 2, S_PAUSE = 3, S_END = 4;
     static final int M_VS = 0, M_COOP = 1, M_SOLO = 2;
@@ -28,14 +31,26 @@ final class Game {
     static final float TRAP_TIME = 5f, ROUND_TIME = 180f, READY_TIME = 2f;
     /** 40 giây cuối: bom rơi từ trên trời xuống. */
     static final float RAIN_TIME = 40f;
+    /** Tốc độ bom bị đá (ô mỗi giây). */
+    static final float SLIDE_SPEED = 9.5f;
+    /** Đồ vừa hiện ra từ hộp được lửa "tha" trong chốc lát. */
+    static final float ITEM_GRACE = 0.25f;
+    static final float SHIELD_INVULN = 1.6f, SHIELD_POP_TIME = 0.5f;
+    /** Tỉ lệ hộp có đồ. */
+    static final float DROP_CHANCE = 0.46f;
 
     static final class Bomb {
-        final int x, y, range;
+        int x, y;
+        final int range;
         final Player owner;
         float t = BOMB_TIME;
         /** Hiệu ứng rơi từ trên trời (giây còn lại). */
         float fall;
         boolean exploded;
+        /** Hướng đang trượt sau khi bị đá, hoặc NONE. */
+        int slideDir = Controls.NONE;
+        /** Phần đường đã trượt từ ô (x, y) sang ô kế tiếp, 0..1. */
+        float slideProg;
 
         Bomb(int x, int y, Player owner) {
             this.x = x;
@@ -43,11 +58,17 @@ final class Game {
             this.owner = owner;
             this.range = owner.range;
         }
+
+        /** Vị trí nội suy để vẽ cho mượt. */
+        float sx() { return slideDir == Controls.NONE ? x : x + Controls.DX[slideDir] * slideProg; }
+
+        float sy() { return slideDir == Controls.NONE ? y : y + Controls.DY[slideDir] * slideProg; }
     }
 
     final int[][] cell = new int[COLS][ROWS];
     final int[][] hidden = new int[COLS][ROWS];
     final int[][] item = new int[COLS][ROWS];
+    final float[][] itemGrace = new float[COLS][ROWS];
     final float[][] flame = new float[COLS][ROWS];
     /** Hình dạng tia lửa: 1 ngang, 2 dọc, 4 tâm. */
     final int[][] flameShape = new int[COLS][ROWS];
@@ -60,6 +81,12 @@ final class Game {
     /** Chủ của bom "mưa bom" (không thuộc đội nào). */
     final Player sky = new Player(Player.CAT, -1, -2, 0, 0);
     float rainT;
+
+    // Vùng nhớ dùng lại mỗi khung hình để không tạo rác
+    final Bot.Scratch scratch = new Bot.Scratch();
+    private final ArrayList<Bomb> bombsTmp = new ArrayList<>();
+    private final boolean[] seen = new boolean[4];
+    private int lastTeam = -1;
 
     final Controls in;
     final Sounds sfx;
@@ -121,7 +148,7 @@ final class Game {
                 mode = menuSel;
                 slotDev[0] = e[0];
                 slotDev[1] = -1;
-                java.util.Arrays.fill(wins, 0);
+                Arrays.fill(wins, 0);
                 sfx.play(Sounds.PICK);
                 if (mode == M_SOLO) newRound();
                 else state = S_JOIN;
@@ -144,6 +171,7 @@ final class Game {
 
     private void pause(List<int[]> ev) {
         for (int[] e : ev) {
+            rebind(e);
             if (e[1] == Controls.UP) { pauseSel = (pauseSel + PAUSE.length - 1) % PAUSE.length; sfx.play(Sounds.TICK); }
             else if (e[1] == Controls.DOWN) { pauseSel = (pauseSel + 1) % PAUSE.length; sfx.play(Sounds.TICK); }
             else if (e[1] == Controls.EV_BACK || e[1] == Controls.EV_START) { state = S_PLAY; return; }
@@ -162,6 +190,21 @@ final class Game {
         for (int[] e : ev) {
             if (e[1] == Controls.EV_ACTION || e[1] == Controls.EV_START) { newRound(); return; }
             if (e[1] == Controls.EV_BACK) { state = S_MENU; return; }
+        }
+    }
+
+    /**
+     * Tay cầm của một người chơi bị mất kết nối (bật lại thường nhận mã mới): tay cầm chưa thuộc ai
+     * bấm nút sẽ nhận lại chỗ đó. Nút Back không tính, để remote bấm tạm dừng không chiếm chỗ.
+     */
+    private void rebind(int[] e) {
+        int id = e[0];
+        if (id < 0 || e[1] == Controls.EV_BACK || id == slotDev[0] || id == slotDev[1]) return;
+        for (int s = 0; s < slotDev.length; s++) {
+            if (slotDev[s] >= 0 && !in.hasDevice(slotDev[s])) {
+                slotDev[s] = id;
+                return;
+            }
         }
     }
 
@@ -214,6 +257,7 @@ final class Game {
         for (int x = 0; x < COLS; x++) {
             for (int y = 0; y < ROWS; y++) {
                 item[x][y] = IT_NONE;
+                itemGrace[x][y] = 0;
                 hidden[x][y] = IT_NONE;
                 flame[x][y] = 0;
                 flameShape[x][y] = 0;
@@ -223,15 +267,22 @@ final class Game {
                     cell[x][y] = WALL;
                 } else if (!spawnZone(x, y) && rnd.nextFloat() < 0.72f) {
                     cell[x][y] = BOX;
-                    if (rnd.nextFloat() < 0.42f) {
-                        float r = rnd.nextFloat();
-                        hidden[x][y] = r < 0.4f ? IT_BOMB : r < 0.75f ? IT_FIRE : IT_SPEED;
-                    }
+                    if (rnd.nextFloat() < DROP_CHANCE) hidden[x][y] = rollItem(rnd.nextFloat());
                 } else {
                     cell[x][y] = EMPTY;
                 }
             }
         }
+    }
+
+    /** Chọn loại đồ theo r trong [0, 1): bom 28%, lửa 24%, tốc độ 20%, khiên 11%, giày 11%, túi 6%. */
+    static int rollItem(float r) {
+        if (r < 0.28f) return IT_BOMB;
+        if (r < 0.52f) return IT_FIRE;
+        if (r < 0.72f) return IT_SPEED;
+        if (r < 0.83f) return IT_SHIELD;
+        if (r < 0.94f) return IT_KICK;
+        return IT_MEGA;
     }
 
     private static boolean spawnZone(int x, int y) {
@@ -241,13 +292,17 @@ final class Game {
 
     private void play(List<int[]> ev, float dt) {
         for (int[] e : ev) {
+            rebind(e);
             if (e[1] == Controls.EV_START || e[1] == Controls.EV_BACK) {
                 state = S_PAUSE;
                 pauseSel = 0;
                 return;
             }
             if (e[1] == Controls.EV_ACTION && ready <= 0) {
-                for (Player p : players) if (!p.isBot() && slotDev[p.slot] == e[0]) placeBomb(p);
+                for (int i = 0; i < players.size(); i++) {
+                    Player p = players.get(i);
+                    if (!p.isBot() && slotDev[p.slot] == e[0]) placeBomb(p);
+                }
             }
         }
 
@@ -256,27 +311,28 @@ final class Game {
             return;
         }
 
-        for (Player p : players) {
-            if (p.isBot()) Bot.think(this, p, dt);
-            else p.want = p.state == Player.ALIVE ? in.heldDir(slotDev[p.slot]) : Controls.NONE;
+        for (int i = 0; i < players.size(); i++) {
+            Player p = players.get(i);
+            if (p.isBot()) {
+                Bot.think(this, p, dt);
+            } else {
+                int dev = slotDev[p.slot];
+                p.want = p.state == Player.ALIVE ? in.heldDir(dev) : Controls.NONE;
+                p.alt = p.want != Controls.NONE ? in.heldDirFallback(dev, p.want) : Controls.NONE;
+            }
         }
-        for (Player p : players) p.update(this, dt);
+        for (int i = 0; i < players.size(); i++) players.get(i).update(this, dt);
 
-        // Bom
-        for (Bomb b : new ArrayList<>(bombs)) {
-            if (b.exploded) continue;
-            if (b.fall > 0) b.fall -= dt;
-            b.t -= dt;
-            if (b.t <= 0) explode(b);
-        }
+        updateBombs(dt);
 
-        // Lửa và hộp đang cháy
+        // Lửa, hộp đang cháy, đồ mới hiện
         for (int x = 0; x < COLS; x++) {
             for (int y = 0; y < ROWS; y++) {
                 if (flame[x][y] > 0) {
                     flame[x][y] -= dt;
                     if (flame[x][y] <= 0) { flame[x][y] = 0; flameShape[x][y] = 0; }
                 }
+                if (itemGrace[x][y] > 0) itemGrace[x][y] -= dt;
                 if (burn[x][y] > 0) {
                     burn[x][y] -= dt;
                     if (burn[x][y] <= 0) {
@@ -284,6 +340,7 @@ final class Game {
                         cell[x][y] = EMPTY;
                         item[x][y] = hidden[x][y];
                         hidden[x][y] = IT_NONE;
+                        if (item[x][y] != IT_NONE) itemGrace[x][y] = ITEM_GRACE;
                     }
                 }
             }
@@ -295,17 +352,34 @@ final class Game {
 
         if (!ending) {
             roundLeft -= dt;
-            if (roundLeft <= 0) { roundLeft = 0; finish(-1); }
-            else checkEnd();
+            if (roundLeft <= 0) { roundLeft = 0; finish(); }
+            else if (teamsInPlay() <= 1) finish();
         } else {
             endDelay -= dt;
             if (endDelay <= 0) {
+                // Chỉ chốt thắng thua lúc này: bom vẫn có thể hạ nốt đội còn lại trong lúc chờ
+                winner = findWinner();
                 state = S_END;
                 endT = 0;
                 if (winner >= 0) wins[winner]++;
                 sfx.play(Sounds.WIN);
             }
         }
+    }
+
+    private void updateBombs(float dt) {
+        // Duyệt trên bản sao vì nổ dây chuyền xóa bớt bom
+        bombsTmp.clear();
+        for (int i = 0; i < bombs.size(); i++) bombsTmp.add(bombs.get(i));
+        for (int i = 0; i < bombsTmp.size(); i++) {
+            Bomb b = bombsTmp.get(i);
+            if (b.exploded) continue;
+            if (b.fall > 0) b.fall -= dt;
+            b.t -= dt;
+            if (b.t <= 0) explode(b);
+            else if (b.slideDir != Controls.NONE) slide(b, dt);
+        }
+        bombsTmp.clear();
     }
 
     /** Mưa bom: càng gần hết giờ bom rơi càng dày. */
@@ -316,11 +390,7 @@ final class Game {
         for (int tries = 0; tries < 30; tries++) {
             int x = 1 + rnd.nextInt(COLS - 2), y = 1 + rnd.nextInt(ROWS - 2);
             if (cell[x][y] != EMPTY || hasBomb(x, y) || flame[x][y] > 0) continue;
-            boolean onPlayer = false;
-            for (Player p : players) {
-                if (p.inPlay() && Math.abs(p.tileX() - x) + Math.abs(p.tileY() - y) == 0) { onPlayer = true; break; }
-            }
-            if (onPlayer) continue;
+            if (playerAt(x, y) || playerLeaving(x, y)) continue;
             Bomb b = new Bomb(x, y, sky);
             b.fall = 0.5f;
             bombs.add(b);
@@ -330,27 +400,54 @@ final class Game {
         }
     }
 
+    /** Có người còn trên sân đang ở ô (x, y) hoặc đang bước vào ô đó. */
+    boolean playerAt(int x, int y) {
+        for (int i = 0; i < players.size(); i++) {
+            Player p = players.get(i);
+            if (!p.inPlay()) continue;
+            if (p.tileX() == x && p.tileY() == y) return true;
+            if (p.moving && p.nx == x && p.ny == y) return true;
+        }
+        return false;
+    }
+
+    /** Có người còn trên sân vẫn tính ô (x, y) là ô xuất phát. */
+    private boolean playerLeaving(int x, int y) {
+        for (int i = 0; i < players.size(); i++) {
+            Player p = players.get(i);
+            if (p.inPlay() && p.cx == x && p.cy == y) return true;
+        }
+        return false;
+    }
+
     private void interact() {
-        for (Player p : players) {
+        for (int i = 0; i < players.size(); i++) {
+            Player p = players.get(i);
             if (p.state == Player.ALIVE) {
                 int x = p.tileX(), y = p.tileY();
                 if (flame[x][y] > 0 && p.invuln <= 0) {
-                    p.state = Player.TRAPPED;
-                    p.trap = TRAP_TIME;
-                    p.stop();
-                    p.cx = x;
-                    p.cy = y;
-                    p.nx = x;
-                    p.ny = y;
-                    sfx.play(Sounds.TRAP);
-                    continue;
+                    if (p.shield) {
+                        p.shield = false;
+                        p.invuln = SHIELD_INVULN;
+                        p.shieldPop = SHIELD_POP_TIME;
+                        sfx.play(Sounds.SAVE);
+                    } else {
+                        p.state = Player.TRAPPED;
+                        p.trap = TRAP_TIME;
+                        p.stop();
+                        p.cx = x;
+                        p.cy = y;
+                        p.nx = x;
+                        p.ny = y;
+                        sfx.play(Sounds.TRAP);
+                        continue;
+                    }
                 }
                 int it = item[x][y];
                 if (it != IT_NONE) {
                     item[x][y] = IT_NONE;
-                    if (it == IT_BOMB) p.maxBombs = Math.min(Player.MAX_BOMBS, p.maxBombs + 1);
-                    else if (it == IT_FIRE) p.range = Math.min(Player.MAX_RANGE, p.range + 1);
-                    else p.speed = Math.min(Player.MAX_SPEED, p.speed + Player.SPEED_STEP);
+                    itemGrace[x][y] = 0;
+                    give(p, it);
                     sfx.play(Sounds.PICK);
                 }
             } else if (p.state == Player.TRAPPED && p.trap <= 0) {
@@ -359,9 +456,11 @@ final class Game {
             }
         }
         // Chạm vào người bị nhốt: đồng đội thì cứu, đối thủ thì làm vỡ bong bóng
-        for (Player a : players) {
+        for (int i = 0; i < players.size(); i++) {
+            Player a = players.get(i);
             if (a.state != Player.ALIVE) continue;
-            for (Player b : players) {
+            for (int j = 0; j < players.size(); j++) {
+                Player b = players.get(j);
                 if (b == a || b.state != Player.TRAPPED) continue;
                 float dx = a.px() - b.px(), dy = a.py() - b.py();
                 if (dx * dx + dy * dy > 0.36f) continue;
@@ -377,22 +476,56 @@ final class Game {
         }
     }
 
-    private void checkEnd() {
-        int alive = 0, last = -1;
-        boolean[] seen = new boolean[4];
-        for (Player p : players) {
+    /** Cộng tác dụng của món đồ vừa nhặt. */
+    void give(Player p, int it) {
+        switch (it) {
+            case IT_BOMB:
+                addBomb(p);
+                break;
+            case IT_FIRE:
+                addRange(p);
+                break;
+            case IT_SPEED:
+                p.speed = Math.min(Player.MAX_SPEED, p.speed + Player.SPEED_STEP);
+                break;
+            case IT_SHIELD:
+                p.shield = true;
+                break;
+            case IT_KICK:
+                p.canKick = true;
+                break;
+            case IT_MEGA:
+                addBomb(p);
+                addRange(p);
+                break;
+        }
+    }
+
+    private static void addBomb(Player p) { p.maxBombs = Math.min(Player.MAX_BOMBS, p.maxBombs + 1); }
+
+    private static void addRange(Player p) { p.range = Math.min(Player.MAX_RANGE, p.range + 1); }
+
+    /** Số đội còn người trên sân; đội gặp cuối cùng được ghi vào lastTeam. */
+    private int teamsInPlay() {
+        Arrays.fill(seen, false);
+        int alive = 0;
+        lastTeam = -1;
+        for (int i = 0; i < players.size(); i++) {
+            Player p = players.get(i);
             if (p.inPlay() && !seen[p.team]) {
                 seen[p.team] = true;
                 alive++;
-                last = p.team;
+                lastTeam = p.team;
             }
         }
-        if (alive <= 1) finish(alive == 1 ? last : -1);
+        return alive;
     }
 
-    private void finish(int team) {
+    /** Đội duy nhất còn trên sân; -1 (hòa) nếu không còn ai hoặc còn nhiều đội. */
+    int findWinner() { return teamsInPlay() == 1 ? lastTeam : -1; }
+
+    private void finish() {
         ending = true;
-        winner = team;
         endDelay = 1.2f;
     }
 
@@ -401,7 +534,10 @@ final class Game {
     boolean inside(int x, int y) { return x >= 0 && y >= 0 && x < COLS && y < ROWS; }
 
     Bomb bombAt(int x, int y) {
-        for (Bomb b : bombs) if (b.x == x && b.y == y && !b.exploded) return b;
+        for (int i = 0; i < bombs.size(); i++) {
+            Bomb b = bombs.get(i);
+            if (b.x == x && b.y == y && !b.exploded) return b;
+        }
         return null;
     }
 
@@ -420,13 +556,70 @@ final class Game {
         sfx.play(Sounds.PLACE);
     }
 
+    /** Bom có trượt vào ô (x, y) được không. */
+    boolean canSlideInto(int x, int y) {
+        return walkable(x, y) && !playerAt(x, y);
+    }
+
+    /** Người có giày đá bom đẩy vào quả bom nằm yên ở ô kề theo hướng d. */
+    boolean tryKick(Player p, int d) {
+        if (!p.canKick || p.state != Player.ALIVE) return false;
+        int x = p.cx + Controls.DX[d], y = p.cy + Controls.DY[d];
+        Bomb b = bombAt(x, y);
+        if (b == null || b.slideDir != Controls.NONE || b.fall > 0) return false;
+        if (!canSlideInto(x + Controls.DX[d], y + Controls.DY[d])) return false;
+        b.slideDir = d;
+        b.slideProg = 0f;
+        sfx.play(Sounds.PLACE);
+        return true;
+    }
+
+    private void slide(Bomb b, float dt) {
+        float left = SLIDE_SPEED * dt;
+        while (b.slideDir != Controls.NONE) {
+            int x = b.x + Controls.DX[b.slideDir], y = b.y + Controls.DY[b.slideDir];
+            if (!canSlideInto(x, y)) {
+                stopSlide(b);
+                return;
+            }
+            if (left <= 0) return;
+            float need = 1f - b.slideProg;
+            if (left < need) {
+                b.slideProg += left;
+                return;
+            }
+            left -= need;
+            b.x = x;
+            b.y = y;
+            b.slideProg = 0f;
+            if (flame[x][y] > 0) {
+                explode(b);
+                return;
+            }
+        }
+    }
+
+    private static void stopSlide(Bomb b) {
+        b.slideDir = Controls.NONE;
+        b.slideProg = 0f;
+    }
+
     void explode(Bomb b) {
         if (b.exploded) return;
+        if (b.slideDir != Controls.NONE) {
+            // Đang trượt quá nửa đường thì nổ ở ô kế, đúng với chỗ nhìn thấy
+            int x = b.x + Controls.DX[b.slideDir], y = b.y + Controls.DY[b.slideDir];
+            if (b.slideProg >= 0.5f && canSlideInto(x, y)) {
+                b.x = x;
+                b.y = y;
+            }
+            stopSlide(b);
+        }
         b.exploded = true;
         bombs.remove(b);
         b.owner.active = Math.max(0, b.owner.active - 1);
         setFlame(b.x, b.y, 4);
-        item[b.x][b.y] = IT_NONE;
+        burnItem(b.x, b.y);
         for (int d = 0; d < 4; d++) {
             int shape = (d == Controls.LEFT || d == Controls.RIGHT) ? 1 : 2;
             for (int i = 1; i <= b.range; i++) {
@@ -437,7 +630,7 @@ final class Game {
                     break;
                 }
                 setFlame(x, y, shape);
-                item[x][y] = IT_NONE;
+                burnItem(x, y);
                 Bomb o = bombAt(x, y);
                 if (o != null) {
                     explode(o);
@@ -447,6 +640,10 @@ final class Game {
         }
         shake = 0.18f;
         sfx.play(Sounds.BOOM);
+    }
+
+    private void burnItem(int x, int y) {
+        if (itemGrace[x][y] <= 0) item[x][y] = IT_NONE;
     }
 
     private void setFlame(int x, int y, int shape) {

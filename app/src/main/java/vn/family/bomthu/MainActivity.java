@@ -37,6 +37,7 @@ public class MainActivity extends Activity {
     @Override public void onWindowFocusChanged(boolean focus) {
         super.onWindowFocusChanged(focus);
         if (focus) hideBars();
+        else if (view != null) view.pauseForFocusLoss();
     }
 
     /** Bắt mọi phím trước khi hệ thống xử lý (kể cả nút Back và nút B của tay cầm). */
