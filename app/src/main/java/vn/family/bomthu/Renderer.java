@@ -46,7 +46,10 @@ final class Renderer {
     private float T, ox, oy;
     private LinearGradient sky;
 
-    Renderer() {
+    private final String version;
+
+    Renderer(String version) {
+        this.version = version == null ? "" : version;
         stroke.setStyle(Paint.Style.STROKE);
         stroke.setStrokeCap(Paint.Cap.ROUND);
         stroke.setStrokeJoin(Paint.Join.ROUND);
@@ -633,6 +636,7 @@ final class Renderer {
         }
 
         if (g.state == Game.S_JOIN) {
+            drawVersion(c, w, h, u);
             panel(c, w / 2f - u * 5f, u * 6f, u * 10f, u * 4.6f, 0xF8FFFFFF, SLOT_COLOR[1]);
             text.setColor(SLOT_COLOR[1]);
             text.setTextSize(u * 0.6f);
@@ -669,6 +673,16 @@ final class Renderer {
         text.setTextSize(u * 0.3f);
         c.drawText("Cần / D-pad: di chuyển   •   A: đặt bom   •   START: tạm dừng   •   B: quay lại",
                 w / 2f, h - u * 0.5f, text);
+        drawVersion(c, w, h, u);
+    }
+
+    private void drawVersion(Canvas c, int w, int h, float u) {
+        if (version.isEmpty()) return;
+        text.setTextAlign(Paint.Align.RIGHT);
+        text.setColor(0x992B2D42);
+        text.setTextSize(u * 0.28f);
+        c.drawText("Bản " + version, w - u * 0.4f, u * 0.55f, text);
+        text.setTextAlign(Paint.Align.CENTER);
     }
 
     private void drawPause(Canvas c, Game g, int w, int h) {
@@ -679,6 +693,7 @@ final class Renderer {
         text.setColor(0xFF2B2D42);
         text.setTextSize(u * 0.7f);
         c.drawText("Tạm dừng", w / 2f, u * 4.7f, text);
+        drawVersion(c, w, h, u);
         for (int i = 0; i < Game.PAUSE.length; i++) {
             boolean sel = i == g.pauseSel;
             float iy = u * 5.4f + i * u * 1.2f;

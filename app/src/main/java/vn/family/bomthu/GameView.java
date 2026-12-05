@@ -11,7 +11,7 @@ final class GameView extends SurfaceView implements SurfaceHolder.Callback, Runn
     final Input input = new Input();
     private final Sfx sfx;
     private final Game game;
-    private final Renderer renderer = new Renderer();
+    private final Renderer renderer;
     private Thread thread;
     private volatile boolean running;
     private volatile boolean hasSurface;
@@ -20,6 +20,11 @@ final class GameView extends SurfaceView implements SurfaceHolder.Callback, Runn
     GameView(final Activity a) {
         super(a);
         sfx = new Sfx(a);
+        String version = "";
+        try {
+            version = a.getPackageManager().getPackageInfo(a.getPackageName(), 0).versionName;
+        } catch (Exception ignored) { }
+        renderer = new Renderer(version);
         game = new Game(input, sfx, new Runnable() {
             @Override public void run() {
                 a.runOnUiThread(new Runnable() {

@@ -2,6 +2,11 @@ plugins {
     id 'com.android.application'
 }
 
+// Số phiên bản: "1.0" + số thứ tự lần build trên GitHub Actions (build trên máy thì là 0).
+// Muốn lên 1.1, 2.0… chỉ cần sửa baseVersion.
+def baseVersion = "1.0"
+def buildNumber = (System.getenv("GITHUB_RUN_NUMBER") ?: "0").toInteger()
+
 android {
     namespace 'vn.family.bomthu'
     compileSdk 34
@@ -10,8 +15,8 @@ android {
         applicationId "vn.family.bomthu"
         minSdk 21
         targetSdk 28
-        versionCode 1
-        versionName "1.0"
+        versionCode 100 + buildNumber
+        versionName "${baseVersion}.${buildNumber}"
     }
 
     // Khóa ký cố định: bản mới cài đè lên bản cũ được, không cần gỡ
@@ -31,6 +36,13 @@ android {
         release {
             minifyEnabled false
             signingConfig signingConfigs.debug
+        }
+    }
+
+    // Tên file APK có số phiên bản, ví dụ BomThu-1.0.7.apk
+    applicationVariants.all { variant ->
+        variant.outputs.all {
+            outputFileName = "BomThu-${variant.versionName}.apk"
         }
     }
 

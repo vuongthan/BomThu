@@ -27,9 +27,16 @@ Người chọn chế độ ở menu là **Người 1**. Ở chế độ hai ng�
 
 ## Cài đặt
 ```bash
-adb install -r app-debug.apk
+adb install -r BomThu-1.0.N.apk
 ```
 Game ký bằng khóa cố định trong `keystore/`, nên các bản sau cài đè lên được, không cần gỡ.
 
-## Build
-Mỗi lần đẩy code lên, GitHub Actions tự build. Vào tab **Actions**, chọn bản build mới nhất, tải **BomThu-apk** ở mục Artifacts.
+## Build và số phiên bản
+Mỗi lần đẩy code lên, GitHub Actions tự build. Vào tab **Actions**, chọn bản build mới nhất, tải gói **BomThu-1.0.N** ở mục Artifacts.
+
+Số phiên bản có dạng **1.0.N**, trong đó **N** là số thứ tự lần build, tự tăng mỗi lần sửa. Số này có ở:
+- tên gói tải về và tên file APK (`BomThu-1.0.N.apk`),
+- góc trên bên phải màn hình menu và màn hình tạm dừng ("Bản 1.0.N"),
+- thông tin ứng dụng trong Cài đặt của máy.
+
+Muốn đổi số đầu (1.1, 2.0…) thì sửa `baseVersion` trong `app/build.gradle`.
