@@ -44,7 +44,7 @@ final class Sfx implements Sounds {
 
     private void loadAll(File dir) {
         load(dir, PLACE, "place", sweep(0.09f, 260, 620, 0.5f));
-        load(dir, BOOM, "boom", boom(0.65f));
+        load(dir, BOOM, "boom", boom(0.28f));
         load(dir, PICK, "pick", notes(new float[]{988, 1319, 1760}, 0.06f, 0.35f));
         load(dir, TRAP, "trap", wobble(0.45f));
         load(dir, POP, "pop", pop(0.12f));
@@ -64,8 +64,8 @@ final class Sfx implements Sounds {
         long now = System.nanoTime();
         if (now - last[which] < 40_000_000L) return;
         last[which] = now;
-        float v = which == BOOM ? 0.9f : 0.7f;
-        pool.play(id, v, v, which == WIN ? 2 : 1, 0, which == BOOM ? 0.9f + pitch.nextFloat() * 0.2f : 1f);
+        float v = which == BOOM ? 0.58f : 0.7f;
+        pool.play(id, v, v, which == WIN ? 2 : 1, 0, which == BOOM ? 0.95f + pitch.nextFloat() * 0.15f : 1f);
     }
 
     synchronized void release() {
@@ -90,20 +90,59 @@ final class Sfx implements Sounds {
         return s;
     }
 
+    /** Tiếng nổ kiểu bóng nước: "bụp" tròn, tia nước nhẹ và vài giọt lấp lánh. */
     private short[] boom(float dur) {
         int n = (int) (dur * RATE);
-        short[] s = new short[n];
-        float lp = 0;
+        float[] mix = new float[n];
+        // Thời điểm (giây) và tần số (Hz) của từng giọt nước
+        float[] dropAt = {0.055f, 0.105f, 0.165f};
+        float[] dropHz = {1900, 2600, 2250};
+        float low = 0, air = 0;
         double ph = 0;
         for (int i = 0; i < n; i++) {
-            float t = i / (float) n;
-            float env = (float) Math.pow(1 - t, 2.2);
-            float cut = 0.35f * (1 - t) + 0.03f;
-            lp += cut * ((noise.nextFloat() * 2 - 1) - lp);
-            ph += 2 * Math.PI * (90 - 50 * t) / RATE;
-            float v = (lp * 2.2f + (float) Math.sin(ph) * 0.6f) * env;
-            s[i] = (short) (Math.max(-1f, Math.min(1f, v)) * 0.85f * 32767);
+            float sec = i / (float) RATE;
+
+            // "Bụp": 260 -> 380 Hz thật nhanh, rồi trượt êm xuống 150 Hz
+            float f = sec < 0.025f
+                    ? 260 + 120 * smooth(sec / 0.025f)
+                    : 380 - 230 * smooth((sec - 0.025f) / 0.15f);
+            ph += 2 * Math.PI * f / RATE;
+            float chirp = (float) (Math.sin(ph) * Math.exp(-sec / 0.065f)) * smooth(sec / 0.008f);
+
+            // Tia nước: bỏ phần trầm (nhiễu trắng trừ low-pass), rồi làm dịu phần cao
+            float white = noise.nextFloat() * 2 - 1;
+            low += 0.25f * (white - low);
+            air += 0.6f * (white - low - air);
+            float splash = air * (float) Math.exp(-sec / 0.055f) * smooth(sec / 0.012f);
+
+            float drops = 0;
+            for (int k = 0; k < dropAt.length; k++) {
+                float d = sec - dropAt[k];
+                if (d < 0) continue;
+                // Cao độ nhích lên một chút cho giống giọt nước
+                double a = 2 * Math.PI * dropHz[k] * (d + 4 * d * d);
+                drops += (float) (Math.sin(a) * Math.exp(-d / 0.012f)) * smooth(d / 0.002f);
+            }
+
+            float fadeOut = smooth((n - 1 - i) / (0.05f * RATE));
+            mix[i] = (chirp * 0.6f + splash * 0.4f + drops * 0.08f) * fadeOut;
         }
+        return normalize(mix, 0.7f);
+    }
+
+    /** Đường cong chữ S từ 0 đến 1, ngoài khoảng thì chặn lại. */
+    private static float smooth(float x) {
+        float c = Math.max(0f, Math.min(1f, x));
+        return c * c * (3 - 2 * c);
+    }
+
+    /** Chỉnh đỉnh về đúng mức peak (so với biên độ tối đa), không cắt ngọn sóng. */
+    private static short[] normalize(float[] mix, float peak) {
+        float max = 0;
+        for (float v : mix) max = Math.max(max, Math.abs(v));
+        float gain = max > 0 ? peak / max : 0;
+        short[] s = new short[mix.length];
+        for (int i = 0; i < mix.length; i++) s[i] = (short) (mix[i] * gain * 32767);
         return s;
     }
 
