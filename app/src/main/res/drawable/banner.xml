@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Banner 16:9 cho launcher kiểu TV (Projectivy) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="320dp"
+    android:height="180dp"
+    android:viewportWidth="320"
+    android:viewportHeight="180">
+    <path android:fillColor="#FF9BD77F" android:pathData="M0,0h320v180h-320z" />
+    <path android:fillColor="#FFFFD166" android:pathData="M0,0h320v60h-320z" />
+    <path android:fillColor="#FF2B2D42" android:pathData="M60,70 L66,48 L80,62 Z" />
+    <path android:fillColor="#FF2B2D42" android:pathData="M108,70 L102,48 L88,62 Z" />
+    <path android:fillColor="#FF2B2D42" android:pathData="M84,100m-34,0a34,34 0,1 1,68 0a34,34 0,1 1,-68 0" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M74,94m-5,0a5,5 0,1 1,10 0a5,5 0,1 1,-10 0" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M94,94m-5,0a5,5 0,1 1,10 0a5,5 0,1 1,-10 0" />
+    <path android:fillColor="#FFFF5D73" android:pathData="M68,106m-5,0a5,5 0,1 1,10 0a5,5 0,1 1,-10 0" />
+    <path android:fillColor="#FFFF5D73" android:pathData="M100,106m-5,0a5,5 0,1 1,10 0a5,5 0,1 1,-10 0" />
+    <path android:fillColor="#FFFF8FAB" android:pathData="M150,80h40v40h-40z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M166,80h8v40h-8z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M150,96h40v8h-40z" />
+    <path android:fillColor="#FF7BDFF2" android:pathData="M210,80h40v40h-40z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M226,80h8v40h-8z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M210,96h40v8h-40z" />
+    <path android:fillColor="#FFB9A3F5" android:pathData="M262,128h40v40h-40z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M278,128h8v40h-8z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M262,144h40v8h-40z" />
+</vector>
